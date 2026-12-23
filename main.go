@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -99,8 +100,8 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d := &Document{ID: r.PathValue("id"), ReadAt: time.Now().UTC(), Education: []string{}}
-	var raw []string
+	d := &Document{ID: r.PathValue("id"), ReadAt: time.Now().UTC()}
+	var raw []Line
 	problem := ""
 	if f, _, err := r.FormFile("file"); err == nil {
 		data, err := io.ReadAll(f)
@@ -124,16 +125,14 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Scanned = scanned
 		if problem == "" {
-			raw = rawLines(text)
-			d.Lines = sentences(raw, "cv")
+			raw, d.Lines = pages(text, "cv", bytes.HasPrefix(data, []byte("%PDF-")))
 		}
 	}
-	form := rawLines(r.FormValue("form"))
-	d.Lines = append(d.Lines, sentences(form, "form")...)
-	d.Years, d.YearsFrom = workYears(append(raw, form...), time.Now())
-	if e := education(d.Lines); e != nil {
-		d.Education = e
-	}
+	form, typed := pages(r.FormValue("form"), "form", false)
+	raw, d.Lines = append(raw, form...), append(d.Lines, typed...)
+	var jobs []Job
+	d.Years, d.YearsFrom, jobs = workYears(raw, time.Now())
+	d.Education = education(d.Lines)
 	texts := make([]string, len(d.Lines))
 	for i, l := range d.Lines {
 		texts[i] = l.Text
@@ -151,6 +150,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, 200, map[string]any{"skills": d.skills(), "years": d.Years, "years_from": d.YearsFrom,
+		"jobs": jobs, "certificates": under(raw, courseHead, 8), "links": links(raw), "evidence": d.evidence(),
 		"education": d.Education, "scanned": d.Scanned, "lines": len(d.Lines), "problem": problem})
 }
 

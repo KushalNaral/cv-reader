@@ -39,9 +39,9 @@ SKILLS
 JavaScript, MySQL, GitHub Actions`
 
 func doc(id, text string) *Document {
-	raw := rawLines(text)
-	d := &Document{ID: id, Lines: sentences(raw, "cv")}
-	d.Years, d.YearsFrom = workYears(raw, now)
+	raw, lines := pages(text, "cv", true)
+	d := &Document{ID: id, Lines: lines}
+	d.Years, d.YearsFrom, _ = workYears(raw, now)
 	d.prepare()
 	return d
 }
@@ -73,14 +73,60 @@ func TestSkills(t *testing.T) {
 
 func TestYears(t *testing.T) {
 	for text, want := range map[string]float64{
-		cvText:                                   5.5, // June 2021 to today; overlapping months count once and study doesn't count
-		"Experience\n2075 - 2078":                3,
-		"Education\n2016 - 2020":                 -1,
-		"I have 4+ years of experience in sales": 4,
-		"Work Experience\nMarch 2024 to April 2024\n2030-2031": 0.2,
+		cvText:                    5.5, // June 2021 to today; overlapping months count once and study doesn't count
+		"Experience\n2075 - 2078": 3,
+		"W O R K  E X P E R I E N C E\nProject Manager\n01/2020 - 12/2021": 2,
+		"W O R K E X P E R I E N C E\nCook, 01/2020 - 12/2021":             2,
+		"WORKEXPERIENCE\nCook\n01/2020 - 12/2021":                          2,
+		"Projects\nShop, 2020 - 2024":                                      -1,
+		"Education\n2016 - 2020":                                           -1,
+		"I have 4+ years of experience in sales":                           4,
+		"Work Experience\nMarch 2024 to April 2024\n2030-2031":             0.2,
 	} {
-		if got, _ := workYears(rawLines(text), now); got != want {
+		raw, _ := pages(text, "cv", true)
+		if got, _, _ := workYears(raw, now); got != want {
 			t.Errorf("%.40q: got %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestFactsWithTheirPlace(t *testing.T) {
+	raw, lines := pages(cvText+"\n\fCERTIFICATIONS\nISTQB Foundation, 2024\nLinks\nlinkedin.com/in/sita-example, https://shop.example.com/app.\nsee javascript:alert(1)", "cv", true)
+	_, _, jobs := workYears(raw, now)
+	if len(jobs) != 2 || jobs[0].Title != "Mobile Developer, Some Company" || jobs[0].From != "2023-01" || jobs[0].To != "" || jobs[1].To != "2023-06" || jobs[1].Months != 25 || jobs[0].Page != 1 {
+		t.Errorf("%+v", jobs)
+	}
+	if _, _, j := workYears([]Line{{Text: "Experience"}, {Text: "Clerk, 2019 - 2021"}}, now); j[0].From != "2019" || j[0].To != "2021" || j[0].Months != 24 || j[0].Title != "Clerk" {
+		t.Errorf("%+v", j)
+	}
+	if c := under(raw, courseHead, 8); len(c) == 0 || c[0].Text != "ISTQB Foundation, 2024" || c[0].Page != 2 {
+		t.Errorf("%+v", c)
+	}
+	form := Line{Text: "I studied there 2015 - 2019", Source: "form"}
+	if c := under(append(raw, Line{Text: "Certifications", Source: "cv"}, form), courseHead, 8); len(c) != 1 {
+		t.Errorf("the form or a bare link is listed as a course: %+v", c)
+	}
+	if y, _, _ := workYears([]Line{{"Experience", "cv", 1}, {"Clerk, 2019 - 2021", "cv", 1}, form}, now); y != 2 {
+		t.Errorf("dates in the form counted as work: %v", y)
+	}
+	if l := links(raw); strings.Join(l, " ") != "https://linkedin.com/in/sita-example https://shop.example.com/app" {
+		t.Error(l)
+	}
+	d := &Document{Lines: lines}
+	d.prepare()
+	r := d.check(Requirement{"PHP", 1}, nil)
+	if r.Page != 1 || strings.Join(r.Skills, "") != "Laravel" {
+		t.Errorf("%+v", r)
+	}
+	if e := d.evidence(); e[0].Skill != "Flutter" || !strings.Contains(e[0].Text, "Built three apps") {
+		t.Errorf("%+v", e[0])
+	}
+	for req, want := range map[string]string{
+		"Minimum 1 year of hands-on experience in Flutter mobile application development.": "Flutter, Mobile development, 1+ years",
+		"Bachelor's degree in Computer Science":                                            "Degree", "Knowledge of Jira, MySQL, Figma or similar": "Figma, Jira …", "Willingness to learn quickly": "Willingness learn quickly",
+	} {
+		if got := label(req); got != want {
+			t.Errorf("label %q: %q", req, got)
 		}
 	}
 }

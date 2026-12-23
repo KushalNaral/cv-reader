@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -18,7 +19,8 @@ import (
 
 type Line struct {
 	Text   string `json:"text"`
-	Source string `json:"source"` // cv or form
+	Source string `json:"source"`         // cv or form
+	Page   int    `json:"page,omitempty"` // of a PDF, from 1
 }
 
 var errType = errors.New("only PDF and Word (.docx) files can be read")
@@ -71,7 +73,7 @@ func readPDF(ctx context.Context, data []byte) (string, bool, error) {
 		if terr != nil {
 			return "", true, terr
 		}
-		all.WriteString(t + "\n")
+		all.WriteString(strings.Trim(t, "\f") + "\n\f")
 	}
 	if letters(all.String()) < letters(out) {
 		return out, false, nil
@@ -150,11 +152,55 @@ func letters(s string) (n int) {
 
 const bullets = "•●▪◦‣∙·○■□¢➢➤✓✔*-–—"
 
+var wideGap = regexp.MustCompile(` {2,}`)
+var spacedOut = regexp.MustCompile(`^(?:\pL ){2,}\pL(?: {2,}(?:\pL ){2,}\pL)*$`)
+
+// closeUp mends headings that lost or gained spaces: "W O R K  E X P E R I E N C E", or
+// "WORKEXPERIENCE", which is what pdftotext makes of it.
+func closeUp(l string) string {
+	l = strings.TrimSpace(l)
+	spaced := spacedOut.MatchString(l)
+	if spaced || !strings.Contains(l, " ") {
+		if parts := headingParts(lower(strings.ReplaceAll(l, " ", ""))); parts != "" {
+			return strings.ToUpper(parts)
+		}
+	}
+	if !spaced {
+		return l
+	}
+	words := wideGap.Split(l, -1)
+	for i, w := range words {
+		words[i] = strings.ReplaceAll(w, " ", "")
+	}
+	return strings.Join(words, " ")
+}
+
+// pages splits a text into cleaned lines that know their page. Only PDFs have pages.
+func pages(text, source string, numbered bool) (raw, joined []Line) {
+	for i, p := range strings.Split(text, "\f") {
+		n := 0
+		if numbered {
+			n = i + 1
+		}
+		lines := rawLines(p)
+		for _, l := range lines {
+			raw = append(raw, Line{l, source, n})
+		}
+		for _, l := range sentences(lines, source) {
+			if l.Page = n; len(joined) < maxLines {
+				joined = append(joined, l)
+			}
+		}
+	}
+	return raw, joined
+}
+
 // rawLines cleans up the text line by line, as printed.
 func rawLines(text string) []string {
 	var out []string
 	text = strings.NewReplacer("\u00a0", " ", "\u200b", "", "\r", "", "\f", "\n\n", "ﬁ", "fi", "ﬂ", "fl").Replace(strings.ToValidUTF8(text, ""))
 	for _, l := range strings.Split(text, "\n") {
+		l = closeUp(l)
 		out = append(out, strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) && r != '\t' {
 				return -1
@@ -186,7 +232,7 @@ func sentences(raw []string, source string) []Line {
 		} else {
 			for _, part := range chunks(clean, 400) {
 				if letters(part) >= 2 && len(out) < maxLines {
-					out = append(out, Line{part, source})
+					out = append(out, Line{Text: part, Source: source})
 				}
 			}
 		}

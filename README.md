@@ -37,8 +37,8 @@ A comparison answers like this:
 {
   "score": 83,
   "results": [
-    { "requirement": "PHP", "weight": 2, "verdict": "found", "quote": "Wrote REST services in Laravel", "source": "cv", "counted": true },
-    { "requirement": "2+ years of experience in retail", "weight": 1, "verdict": "possible",
+    { "requirement": "PHP", "weight": 2, "verdict": "found", "label": "PHP", "quote": "Wrote REST services in Laravel", "page": 1, "source": "cv", "skills": ["Laravel"], "counted": true },
+    { "requirement": "2+ years of experience in retail", "label": "2+ years", "weight": 1, "verdict": "possible",
       "note": "About 2.8 years in all, added up from the dates of each job. Check that it's in this kind of work", "counted": true }
   ]
 }
@@ -68,12 +68,14 @@ Every call except `/health` needs `Authorization: Bearer $CV_READER_TOKEN`. Erro
 
 | Call | Send | Get |
 |---|---|---|
-| `PUT /documents/{id}` | multipart `file` (the CV) and/or `form` (text the person typed) | `skills`, `years` (-1 = unknown), `years_from`, `education`, `scanned`, `problem` |
+| `PUT /documents/{id}` | multipart `file` (the CV) and/or `form` (text the person typed) | `skills`, `evidence` (the line for each skill), `years` (-1 = unknown), `years_from`, `jobs`, `education`, `certificates`, `links`, `scanned`, `problem` |
 | `POST /documents/{id}/match` | `requirements`: 1 to 40 of `{name, weight}` | `score` 0 to 100, or null if nothing could be judged, and `results` |
 | `POST /search` | `query`, and optionally `ids` to look only at those, `limit` up to 100 | `hits`: `id`, `has`, `lacks`, `years`, `quotes` |
 | `GET /documents` | | `ids` |
 | `DELETE /documents/{id}` | | 204 |
 | `GET /health` | | 200 once the model is ready |
+
+Quotes from a PDF have a `page`. Links are shown as the CV has them, so don't fetch them.
 
 An `id` is up to 64 letters, digits or dashes. Files may be 12 MB. If a file can't be read, the answer is still 200 and `problem` says why:
 don't show a score then, because it would be unfair.

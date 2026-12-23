@@ -46,6 +46,25 @@ func (d *Document) skills() []string {
 	return out
 }
 
+type Evidence struct {
+	Skill string `json:"skill"`
+	Line
+}
+
+// evidence gives each skill with the first line that names it.
+func (d *Document) evidence() []Evidence {
+	out := []Evidence{}
+	for i, at := range d.skillsAt {
+		for _, s := range at {
+			if !slices.ContainsFunc(out, func(e Evidence) bool { return e.Skill == s }) {
+				l := d.Lines[i]
+				out = append(out, Evidence{s, Line{clip(l.Text, 240), l.Source, l.Page}})
+			}
+		}
+	}
+	return out
+}
+
 var goodID = regexp.MustCompile(`^[a-zA-Z0-9-]{1,64}$`)
 
 // Store keeps one file per CV and all of them in memory.

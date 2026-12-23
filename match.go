@@ -30,13 +30,16 @@ type Requirement struct {
 }
 
 type Result struct {
-	Requirement string  `json:"requirement"`
-	Weight      float64 `json:"weight"`
-	Verdict     string  `json:"verdict"`
-	Quote       string  `json:"quote,omitempty"`
-	Source      string  `json:"source,omitempty"`
-	Note        string  `json:"note,omitempty"`
-	Counted     bool    `json:"counted"` // in the score: only what a rule could decide
+	Requirement string   `json:"requirement"`
+	Label       string   `json:"label"` // the requirement in a few words, for a table
+	Weight      float64  `json:"weight"`
+	Verdict     string   `json:"verdict"`
+	Quote       string   `json:"quote,omitempty"`
+	Source      string   `json:"source,omitempty"`
+	Page        int      `json:"page,omitempty"`
+	Skills      []string `json:"skills,omitempty"` // named in the CV, and what proves the requirement
+	Note        string   `json:"note,omitempty"`
+	Counted     bool     `json:"counted"` // in the score: only what a rule could decide
 }
 
 var (
@@ -61,26 +64,26 @@ func contentWords(s string) []string {
 	return out
 }
 
-// lineWith finds the first line naming the skill, or something that proves it.
-func (d *Document) lineWith(skill string) (Line, bool) {
-	proof := -1
+// lineWith finds the first line naming the skill, or something that proves it, and what that is.
+func (d *Document) lineWith(skill string) (Line, string) {
+	proof, by := -1, ""
 	for i, l := range d.Lines {
 		for _, s := range d.skillsAt[i] {
 			if s == skill {
-				return l, true
+				return l, s
 			}
 			if proof < 0 && shows(s, skill) {
-				proof = i
+				proof, by = i, s
 			}
 		}
 	}
 	if proof >= 0 {
-		return d.Lines[proof], true
+		return d.Lines[proof], by
 	}
-	return Line{}, false
+	return Line{}, ""
 }
 
-func (d *Document) has(skill string) bool { _, ok := d.lineWith(skill); return ok }
+func (d *Document) has(skill string) bool { _, by := d.lineWith(skill); return by != "" }
 
 func dot(a, b []float32) (s float64) {
 	for i := range min(len(a), len(b)) {
@@ -110,10 +113,10 @@ func (d *Document) closest(v []float32) (Line, float64) {
 
 // check decides by what the CV says. vec may be nil when the model is unavailable.
 func (d *Document) check(req Requirement, vec []float32) Result {
-	r := Result{Requirement: req.Name, Weight: req.Weight, Verdict: Missing, Counted: true}
+	r := Result{Requirement: req.Name, Weight: req.Weight, Label: label(req.Name), Verdict: Missing, Counted: true}
 	use := func(l Line) {
 		if r.Quote == "" {
-			r.Quote, r.Source = clip(l.Text, 240), l.Source
+			r.Quote, r.Source, r.Page = clip(l.Text, 240), l.Source, l.Page
 		}
 	}
 	rules := []string{}
@@ -122,8 +125,9 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 	if len(named) > 0 {
 		var yes, no []string
 		for _, s := range named {
-			if l, ok := d.lineWith(s); ok {
+			if l, by := d.lineWith(s); by != "" {
 				yes = append(yes, s)
+				r.Skills = append(r.Skills, by)
 				use(l)
 			} else {
 				no = append(no, s)
@@ -173,7 +177,7 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 			}
 			if sameField || fields == 0 {
 				verdict = Found
-				r.Quote, r.Source, r.Note = clip(l.Text, 240), l.Source, ""
+				r.Quote, r.Source, r.Page, r.Note = clip(l.Text, 240), l.Source, l.Page, ""
 				break
 			}
 			if verdict == Missing {
@@ -198,7 +202,7 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 			}
 		}
 		if r.Verdict == Missing {
-			r.Quote, r.Source = "", ""
+			r.Quote, r.Source, r.Page, r.Skills = "", "", 0, nil
 		}
 		return r
 	}
@@ -228,6 +232,28 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 		r.Note = "Not counted: a CV rarely shows this"
 	}
 	return r
+}
+
+// label says a requirement in a few words: "Flutter, Dart", "2+ years", "Degree".
+func label(req string) string {
+	parts := skillsIn(req)
+	if len(parts) > 2 {
+		parts = append(parts[:2:2], "…")
+	}
+	if m := needsYears.FindStringSubmatch(req); m != nil {
+		parts = append(parts, m[1]+"+ years")
+	} else if degreeLevel(req) > 0 || anyDegree.MatchString(req) {
+		parts = append(parts[:0], "Degree")
+	}
+	if len(parts) == 0 {
+		words := contentWords(req)
+		parts = []string{strings.Join(words[:min(3, len(words))], " ")}
+	}
+	s := []rune(strings.ReplaceAll(strings.Join(parts, ", "), ", …", " …"))
+	if len(s) == 0 {
+		return clip(req, 30)
+	}
+	return string(unicode.ToUpper(s[0])) + string(s[1:])
 }
 
 func containsWord(text, w string) bool {
@@ -290,11 +316,11 @@ func search(docs []*Document, q string, vec []float32, limit int) []Hit {
 		quote := func(l Line) {
 			if !seen[l.Text] && len(h.Quotes) < 3 {
 				seen[l.Text] = true
-				h.Quotes = append(h.Quotes, Line{clip(l.Text, 240), l.Source})
+				h.Quotes = append(h.Quotes, Line{clip(l.Text, 240), l.Source, l.Page})
 			}
 		}
 		for _, s := range named {
-			if l, ok := d.lineWith(s); ok {
+			if l, by := d.lineWith(s); by != "" {
 				h.Has = append(h.Has, s)
 				quote(l)
 			} else {
