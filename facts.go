@@ -140,6 +140,11 @@ const (
 
 var (
 	dateRange  = regexp.MustCompile(`(?i)\b` + month + yearNum + `\s*(?:-|–|—|to|until|till)\s*(?:` + month + yearNum + `\b|(present|current|now|today|date|ongoing|running))`)
+	fullDate   = regexp.MustCompile(`\b(\d{1,2})[/.-](\d{1,2})[/.-]((?:19|20)\d\d)\b`)
+	dayAfter   = regexp.MustCompile(`(?i)\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+((?:19|20)\d\d)\b`)
+	yearFirst  = regexp.MustCompile(`(?i)\b((?:19|20)\d\d)\s+((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)(\s*(?:-|–|—|to|until|till)\s*)(?:((?:19|20)\d\d)\s+((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*))?`)
+	tillDate   = regexp.MustCompile(`(?i)\b(?:to|until|-|–|—)\s*till\s+(?:date|now|today)\b`)
+	studyHead  = regexp.MustCompile(`(?i)\b(education\w*|academics?|qualifications?|certificat\w+|trainings?|courses?|coursework)\b`)
 	saysYears  = regexp.MustCompile(`(?i)\b(\d{1,2})(?:\.(\d))?\s*\+?\s*(?:years?|yrs?)\b[^.]{0,40}\bexperience`)
 	needsYears = regexp.MustCompile(`(?i)\b(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)\b`)
 	workHead   = regexp.MustCompile(`(?i)\b(experiences?|employment|work history|career history|internships?)\b`)
@@ -208,10 +213,19 @@ func monthName(m int, known bool) string {
 	return fmt.Sprintf("%04d-%02d", m/12, m%12+1)
 }
 
+// plainDates rewrites the ways people print a date as month and year: "23/05/2025 to till date",
+// "May 7, 2026 – July 6, 2026", "2021 August - 2026 March".
+func plainDates(line string) string {
+	line = fullDate.ReplaceAllString(line, "$2/$3")
+	line = dayAfter.ReplaceAllString(line, "$1 $2")
+	line = yearFirst.ReplaceAllString(line, "$2 $1$3$5 $4")
+	return tillDate.ReplaceAllString(line, "to date")
+}
+
 // jobTitle is what stands beside the dates, or else on the line above or below them.
-func jobTitle(raw []Line, i int, dates string) string {
+func jobTitle(raw []Line, i int, line, dates string) string {
 	const marks = " -–—|,()[]·•:/"
-	if rest := strings.Trim(strings.Join(strings.Fields(strings.Replace(raw[i].Text, dates, " ", 1)), " "), marks); letters(rest) >= 4 {
+	if rest := strings.Trim(strings.Join(strings.Fields(strings.Replace(line, dates, " ", 1)), " "), marks); letters(rest) >= 4 {
 		return clip(strings.TrimLeft(rest, bullets+" "), 120)
 	}
 	for _, step := range []int{-1, 1} {
@@ -220,7 +234,7 @@ func jobTitle(raw []Line, i int, dates string) string {
 			if letters(t) < 4 || startsSection(t) {
 				continue
 			}
-			if dateRange.MatchString(t) {
+			if dateRange.MatchString(plainDates(t)) {
 				break
 			}
 			return clip(strings.Trim(strings.TrimLeft(t, bullets+" "), marks), 120)
@@ -290,15 +304,21 @@ func yearOf(s string, now time.Time) int {
 func workYears(raw []Line, now time.Time) (float64, string, []Job) {
 	jobs := []Job{}
 	worked := map[int]bool{}
-	working := false
+	working, bare := false, false // bare: nothing stands under the work heading yet
 	stated, statedLine := -1.0, ""
 	for i, l := range raw {
-		line := l.Text
+		line := plainDates(l.Text)
 		working = working && !newSource(raw, i)
 		if startsSection(line) || isHeading(line) && workHead.MatchString(line) {
-			working = workHead.MatchString(line) && !strings.Contains(lower(line), "volunteer")
+			work := workHead.MatchString(line) && !strings.Contains(lower(line), "volunteer")
+			// Pages with two columns can print the next column's heading before the jobs.
+			if !work && working && bare && !studyHead.MatchString(line) {
+				continue
+			}
+			working, bare = work, work
 			continue
 		}
+		bare = bare && letters(line) == 0
 		if m := saysYears.FindStringSubmatch(line); m != nil {
 			if y, _ := strconv.ParseFloat(m[1]+"."+m[2]+"0", 64); y > stated && y < 50 {
 				stated, statedLine = y, line
@@ -324,7 +344,7 @@ func workYears(raw []Line, now time.Time) (float64, string, []Job) {
 				worked[k] = true
 			}
 			if len(jobs) < 15 {
-				j := Job{Title: jobTitle(raw, i, m[0]), From: monthName(from, m[1] != "" || m[2] != ""), Months: min(to, today) - from, Text: clip(line, 200), Source: l.Source, Page: l.Page}
+				j := Job{Title: jobTitle(raw, i, line, m[0]), From: monthName(from, m[1] != "" || m[2] != ""), Months: min(to, today) - from, Text: clip(l.Text, 200), Source: l.Source, Page: l.Page}
 				if m[6] != "" && to < today {
 					if exact := m[4] != "" || m[5] != ""; exact {
 						j.To = monthName(to-1, true)

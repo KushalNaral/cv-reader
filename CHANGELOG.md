@@ -1,5 +1,10 @@
 # Changes
 
+## 1.2.1 (2026-12-23)
+
+- More ways of writing dates count as work: "23/05/2025 to till date", "May 7, 2026 – July 6, 2026", "2021 August - 2026 March"
+- Jobs are found on pages with two columns, where another heading comes straight after "Experience"
+
 ## 1.2.0 (2026-12-23)
 
 - Every quote says which page of the PDF it is on

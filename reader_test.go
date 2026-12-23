@@ -75,13 +75,19 @@ func TestYears(t *testing.T) {
 	for text, want := range map[string]float64{
 		cvText:                    5.5, // June 2021 to today; overlapping months count once and study doesn't count
 		"Experience\n2075 - 2078": 3,
-		"W O R K  E X P E R I E N C E\nProject Manager\n01/2020 - 12/2021": 2,
-		"W O R K E X P E R I E N C E\nCook, 01/2020 - 12/2021":             2,
-		"WORKEXPERIENCE\nCook\n01/2020 - 12/2021":                          2,
-		"Projects\nShop, 2020 - 2024":                                      -1,
-		"Education\n2016 - 2020":                                           -1,
-		"I have 4+ years of experience in sales":                           4,
-		"Work Experience\nMarch 2024 to April 2024\n2030-2031":             0.2,
+		"W O R K  E X P E R I E N C E\nProject Manager\n01/2020 - 12/2021":                          2,
+		"W O R K E X P E R I E N C E\nCook, 01/2020 - 12/2021":                                      2,
+		"WORKEXPERIENCE\nCook\n01/2020 - 12/2021":                                                   2,
+		"Experience\nAcme: Clerk (23/05/2025 to till date)\nBeta: Clerk (13/04/2024 to 25/05/2025)": 2.7,
+		"Experience\nMay 7, 2024 – July 6th, 2025":                                                  1.3,
+		"Experience\nCook\n2021 August- 2026 March":                                                 4.7,
+		"EXPERIENCE\nSKILLS\nIntern\nJan 2025 — Jun 2026\nEDUCATION\n2019 - 2024":                   1.5,
+		"EXPERIENCE\nEDUCATION\nBSc\n2019 - 2023":                                                   -1,
+		"Experience\nSold phones\nSkills\n2019 - 2023":                                              -1,
+		"Projects\nShop, 2020 - 2024":                                                               -1,
+		"Education\n2016 - 2020":                                                                    -1,
+		"I have 4+ years of experience in sales":                                                    4,
+		"Work Experience\nMarch 2024 to April 2024\n2030-2031":                                      0.2,
 	} {
 		raw, _ := pages(text, "cv", true)
 		if got, _, _ := workYears(raw, now); got != want {
