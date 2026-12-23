@@ -2,7 +2,10 @@
 pipeline {
     agent any
     options { disableConcurrentBuilds(); timestamps() }
-    environment { COMPOSE = 'docker compose -p yenya-cv-reader -f docker-compose.prod.yml' }
+    environment {
+        COMPOSE = 'docker compose -p yenya-cv-reader -f docker-compose.prod.yml'
+        STARTED = sh(script: 'date -u +%FT%T', returnStdout: true).trim()
+    }
     stages {
         stage('Build') {
             steps {
@@ -25,5 +28,5 @@ pipeline {
             steps { sh 'for i in $(seq 30); do docker exec yenya_cv_reader cv-reader health && exit 0; sleep 2; done; docker logs --tail 30 yenya_cv_reader; exit 1' }
         }
     }
-    post { success { sh 'docker image prune -f' } }
+    post { always { sh 'docker image prune -f; ./clean-build-cache.sh "$STARTED"' } }
 }

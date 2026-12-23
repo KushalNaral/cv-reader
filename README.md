@@ -106,7 +106,7 @@ go test ./...   # needs only Go
 
 After changing `skills.txt`, read the CVs again.
 
-`docker-compose.prod.yml` and `Jenkinsfile` are our own deployment. You don't need them.
+`docker-compose.prod.yml`, `Jenkinsfile` and `clean-build-cache.sh` are our own deployment. You don't need them.
 
 ## Limits
 
