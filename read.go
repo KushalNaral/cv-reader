@@ -148,7 +148,7 @@ func letters(s string) (n int) {
 	return n
 }
 
-const bullets = "•●▪◦‣∙·○■□➢➤✓✔*-–—"
+const bullets = "•●▪◦‣∙·○■□¢➢➤✓✔*-–—"
 
 // rawLines cleans up the text line by line, as printed.
 func rawLines(text string) []string {

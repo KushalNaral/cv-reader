@@ -6,7 +6,7 @@ pipeline {
     stages {
         stage('Build') {
             steps {
-                sh '[ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -ge 4 ] || { echo "Less than 4 GB of disk is free."; exit 1; }'
+                sh '[ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -ge 3 ] || { echo "Less than 3 GB of disk is free."; exit 1; }'
                 sh 'docker tag yenya_cv_reader:latest yenya_cv_reader:previous || true'
                 sh 'CV_READER_TOKEN=unused-while-building $COMPOSE build'
             }

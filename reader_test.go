@@ -119,8 +119,20 @@ func TestCheck(t *testing.T) {
 	if v := d.check(Requirement{"Recruitment", 1}, []float32{1}).Verdict; v != Possible {
 		t.Error("broad work may be suggested:", v)
 	}
-	if got := score([]Result{{Weight: 3, Verdict: Found}, {Weight: 1, Verdict: Missing}, {Weight: 2, Verdict: Possible}}); got != 67 {
+	if r := d.check(Requirement{"Nursing licence", 1}, []float32{1}); r.Counted {
+		t.Error("a suggestion was counted")
+	}
+	if r := d.check(Requirement{"Nursing licence", 1}, nil); !r.Counted {
+		t.Error("a short name that isn't there should count")
+	}
+	if r := d.check(Requirement{"Willingness to take responsibility and adapt quickly to change", 1}, nil); r.Counted {
+		t.Error("a CV can't prove this, so it shouldn't count")
+	}
+	if got := score([]Result{{Weight: 3, Verdict: Found, Counted: true}, {Weight: 1, Verdict: Missing, Counted: true}, {Weight: 2, Verdict: Possible, Counted: true}, {Weight: 9, Verdict: Possible}}); got == nil || *got != 67 {
 		t.Error("score", got)
+	}
+	if score([]Result{{Weight: 1, Verdict: Missing}}) != nil {
+		t.Error("nothing could be judged, so there is no score")
 	}
 }
 

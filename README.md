@@ -37,9 +37,9 @@ A comparison answers like this:
 {
   "score": 83,
   "results": [
-    { "requirement": "PHP", "weight": 2, "verdict": "found", "quote": "Wrote REST services in Laravel", "source": "cv" },
+    { "requirement": "PHP", "weight": 2, "verdict": "found", "quote": "Wrote REST services in Laravel", "source": "cv", "counted": true },
     { "requirement": "2+ years of experience in retail", "weight": 1, "verdict": "possible",
-      "note": "About 2.8 years in all, added up from the dates of each job. Check that it's in this kind of work" }
+      "note": "About 2.8 years in all, added up from the dates of each job. Check that it's in this kind of work", "counted": true }
   ]
 }
 ```
@@ -49,8 +49,11 @@ A comparison answers like this:
 | Verdict | When | Counts |
 |---|---|---|
 | `found` | The CV names the skill, something that proves it (Laravel proves PHP), enough dated work, or a fitting degree | in full |
-| `possible` | Part of it is there, a person must check a detail, or the model found a line close in meaning | half |
+| `possible` | Part of it is there, or a person must check a detail | half |
+| `possible`, similar in meaning | The model found a line close to it | not counted |
 | `missing` | The CV doesn't say it. That doesn't mean the person can't do it | nothing |
+
+Long, soft requirements such as "Willingness to learn and adapt" aren't counted unless the CV says exactly that: `counted` is false.
 
 **Rules decide; the model only suggests.** In our test the model scored "Kubernetes" 0.70 against a CV that never mentions it,
 and a true match 0.71. It is good at putting lines in order and bad at saying yes or no, so it can never produce `found`.
@@ -66,7 +69,7 @@ Every call except `/health` needs `Authorization: Bearer $CV_READER_TOKEN`. Erro
 | Call | Send | Get |
 |---|---|---|
 | `PUT /documents/{id}` | multipart `file` (the CV) and/or `form` (text the person typed) | `skills`, `years` (-1 = unknown), `years_from`, `education`, `scanned`, `problem` |
-| `POST /documents/{id}/match` | `requirements`: 1 to 40 of `{name, weight}` | `score` 0 to 100, `results` |
+| `POST /documents/{id}/match` | `requirements`: 1 to 40 of `{name, weight}` | `score` 0 to 100, or null if nothing could be judged, and `results` |
 | `POST /search` | `query`, and optionally `ids` to look only at those, `limit` up to 100 | `hits`: `id`, `has`, `lacks`, `years`, `quotes` |
 | `GET /documents` | | `ids` |
 | `DELETE /documents/{id}` | | 204 |

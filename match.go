@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -17,7 +19,9 @@ const (
 	// The model finds the closest line but can't tell a true match from a near one,
 	// so above this it may only suggest "possible". See README, "What the model may decide".
 	suggestAt = 0.61
-	searchAt  = 0.64
+	// Long sentences are all a little alike, so they need more.
+	suggestLongAt = 0.68
+	searchAt      = 0.64
 )
 
 type Requirement struct {
@@ -32,6 +36,7 @@ type Result struct {
 	Quote       string  `json:"quote,omitempty"`
 	Source      string  `json:"source,omitempty"`
 	Note        string  `json:"note,omitempty"`
+	Counted     bool    `json:"counted"` // in the score: only what a rule could decide
 }
 
 var (
@@ -90,6 +95,9 @@ func (d *Document) closest(v []float32) (Line, float64) {
 		if isHeading(d.Lines[i].Text) {
 			continue // "Work Experience" is close to everything and proves nothing
 		}
+		if first, _ := utf8.DecodeRuneInString(d.Lines[i].Text); unicode.IsLower(first) && len(strings.Fields(d.Lines[i].Text)) < 8 {
+			continue // the end of a sentence that the page layout broke off
+		}
 		if s := dot(v, d.Vectors[i]); s > best {
 			best, at = s, i
 		}
@@ -102,7 +110,7 @@ func (d *Document) closest(v []float32) (Line, float64) {
 
 // check decides by what the CV says. vec may be nil when the model is unavailable.
 func (d *Document) check(req Requirement, vec []float32) Result {
-	r := Result{Requirement: req.Name, Weight: req.Weight, Verdict: Missing}
+	r := Result{Requirement: req.Name, Weight: req.Weight, Verdict: Missing, Counted: true}
 	use := func(l Line) {
 		if r.Quote == "" {
 			r.Quote, r.Source = clip(l.Text, 240), l.Source
@@ -195,7 +203,8 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 		return r
 	}
 
-	if words := contentWords(req.Name); len(words) > 0 {
+	words := contentWords(req.Name)
+	if len(words) > 0 {
 		phrase := strings.Join(strings.Fields(lower(req.Name)), " ")
 		for _, l := range d.Lines {
 			if containsWord(lower(l.Text), phrase) {
@@ -205,9 +214,18 @@ func (d *Document) check(req Requirement, vec []float32) Result {
 			}
 		}
 	}
-	if l, s := d.closest(vec); s >= suggestAt {
-		r.Verdict, r.Note = Possible, "Similar in meaning. Check this line"
+	// A short name such as "Webpack" that isn't there is missing. "Willingness to learn" can't be judged from a CV.
+	long := len(words) > 3
+	r.Counted = !long
+	at := suggestAt
+	if long {
+		at = suggestLongAt
+	}
+	if l, s := d.closest(vec); s >= at {
+		r.Verdict, r.Counted, r.Note = Possible, false, "Similar in meaning, so it isn't counted. Check this line"
 		use(l)
+	} else if long {
+		r.Note = "Not counted: a CV rarely shows this"
 	}
 	return r
 }
@@ -227,10 +245,13 @@ func containsWord(text, w string) bool {
 	}
 }
 
-// score is the share of requirements met, by weight. "Possible" counts half.
-func score(rs []Result) int {
+// score is the share of counted requirements met, by weight. "Possible" counts half. nil = nothing could be judged.
+func score(rs []Result) *int {
 	var got, all float64
 	for _, r := range rs {
+		if !r.Counted {
+			continue
+		}
 		all += r.Weight
 		switch r.Verdict {
 		case Found:
@@ -240,9 +261,10 @@ func score(rs []Result) int {
 		}
 	}
 	if all == 0 {
-		return 0
+		return nil
 	}
-	return int(math.Round(got / all * 100))
+	n := int(math.Round(got / all * 100))
+	return &n
 }
 
 type Hit struct {
