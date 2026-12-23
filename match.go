@@ -1,0 +1,318 @@
+package main
+
+import (
+	"math"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const (
+	Found    = "found"
+	Possible = "possible"
+	Missing  = "missing"
+
+	// The model finds the closest line but can't tell a true match from a near one,
+	// so above this it may only suggest "possible". See README, "What the model may decide".
+	suggestAt = 0.61
+	searchAt  = 0.64
+)
+
+type Requirement struct {
+	Name   string  `json:"name"`
+	Weight float64 `json:"weight"`
+}
+
+type Result struct {
+	Requirement string  `json:"requirement"`
+	Weight      float64 `json:"weight"`
+	Verdict     string  `json:"verdict"`
+	Quote       string  `json:"quote,omitempty"`
+	Source      string  `json:"source,omitempty"`
+	Note        string  `json:"note,omitempty"`
+}
+
+var (
+	either    = regexp.MustCompile(`(?i)\b(?:or|such as|like|e\.g|any of)\b|/`)
+	plainWord = regexp.MustCompile(`[\p{L}\p{N}+#.]+`)
+	filler    = map[string]bool{}
+)
+
+func init() {
+	for _, w := range strings.Fields("a an and any are as at be by can etc for from good has have in including into is it knowledge like must of on or other our plus related strong such that the their to using we well with within work working years year experience experienced understanding ability basic excellent proficient proficiency familiarity familiar skills skill required preferred minimum least field people person who find candidate candidates someone developer") {
+		filler[w] = true
+	}
+}
+
+func contentWords(s string) []string {
+	var out []string
+	for _, w := range plainWord.FindAllString(lower(s), -1) {
+		if w = strings.Trim(w, "."); len(w) > 1 && !filler[w] && !(w[0] >= '0' && w[0] <= '9') {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// lineWith finds the first line naming the skill, or something that proves it.
+func (d *Document) lineWith(skill string) (Line, bool) {
+	proof := -1
+	for i, l := range d.Lines {
+		for _, s := range d.skillsAt[i] {
+			if s == skill {
+				return l, true
+			}
+			if proof < 0 && shows(s, skill) {
+				proof = i
+			}
+		}
+	}
+	if proof >= 0 {
+		return d.Lines[proof], true
+	}
+	return Line{}, false
+}
+
+func (d *Document) has(skill string) bool { _, ok := d.lineWith(skill); return ok }
+
+func dot(a, b []float32) (s float64) {
+	for i := range min(len(a), len(b)) {
+		s += float64(a[i]) * float64(b[i])
+	}
+	return s
+}
+
+func (d *Document) closest(v []float32) (Line, float64) {
+	best, at := -1.0, -1
+	for i := range d.Vectors {
+		if isHeading(d.Lines[i].Text) {
+			continue // "Work Experience" is close to everything and proves nothing
+		}
+		if s := dot(v, d.Vectors[i]); s > best {
+			best, at = s, i
+		}
+	}
+	if at < 0 {
+		return Line{}, 0
+	}
+	return d.Lines[at], best
+}
+
+// check decides by what the CV says. vec may be nil when the model is unavailable.
+func (d *Document) check(req Requirement, vec []float32) Result {
+	r := Result{Requirement: req.Name, Weight: req.Weight, Verdict: Missing}
+	use := func(l Line) {
+		if r.Quote == "" {
+			r.Quote, r.Source = clip(l.Text, 240), l.Source
+		}
+	}
+	rules := []string{}
+
+	named := skillsIn(req.Name)
+	if len(named) > 0 {
+		var yes, no []string
+		for _, s := range named {
+			if l, ok := d.lineWith(s); ok {
+				yes = append(yes, s)
+				use(l)
+			} else {
+				no = append(no, s)
+			}
+		}
+		switch {
+		case len(no) == 0 || len(yes) > 0 && either.MatchString(req.Name):
+			rules = append(rules, Found)
+		case len(yes) > 0:
+			rules = append(rules, Possible)
+			r.Note = "Mentions " + strings.Join(yes, ", ") + ", but not " + strings.Join(no, ", ")
+		default:
+			rules = append(rules, Missing)
+		}
+	}
+
+	if m := needsYears.FindStringSubmatch(req.Name); m != nil {
+		need, _ := strconv.ParseFloat(m[1], 64)
+		switch {
+		case d.Years < 0:
+			rules = append(rules, Possible)
+			r.Note = "The CV doesn't show clear dates for past jobs"
+		case d.Years < need:
+			rules = append(rules, Missing)
+			r.Note = "About " + yearsText(d.Years) + " in all, " + d.YearsFrom
+		case len(named) > 0 || len(contentWords(needsYears.ReplaceAllString(req.Name, ""))) > 0:
+			rules = append(rules, Possible)
+			r.Note = "About " + yearsText(d.Years) + " in all, " + d.YearsFrom + ". Check that it's in this kind of work"
+		default:
+			rules = append(rules, Found)
+			r.Note = "About " + yearsText(d.Years) + ", " + d.YearsFrom
+		}
+	} else if need := degreeLevel(req.Name); need > 0 || anyDegree.MatchString(req.Name) {
+		verdict := Missing
+		for _, l := range d.Lines {
+			if degreeLevel(l.Text) < max(need, 1) {
+				continue
+			}
+			sameField := computing.MatchString(req.Name) && computing.MatchString(l.Text)
+			words := contentWords(req.Name)
+			fields := 0
+			for _, w := range words {
+				if degreeLevel(w) == 0 && !anyDegree.MatchString(w) && len(w) > 3 {
+					fields++
+					sameField = sameField || strings.Contains(lower(l.Text), w)
+				}
+			}
+			if sameField || fields == 0 {
+				verdict = Found
+				r.Quote, r.Source, r.Note = clip(l.Text, 240), l.Source, ""
+				break
+			}
+			if verdict == Missing {
+				verdict = Possible
+				r.Note = "Has a degree. Check that the subject fits"
+				use(l)
+			}
+		}
+		rules = append(rules, verdict)
+	}
+
+	// Nothing names it, but it is work people describe in their own words: let the model look.
+	if len(rules) == 1 && rules[0] == Missing && len(named) > 0 && !slices.ContainsFunc(named, func(s string) bool { return !broad[s] }) {
+		rules = nil
+	}
+	if len(rules) > 0 {
+		// Every part of the requirement has to hold, so the weakest part decides.
+		r.Verdict = Found
+		for _, v := range rules {
+			if v == Missing || v == Possible && r.Verdict == Found {
+				r.Verdict = v
+			}
+		}
+		if r.Verdict == Missing {
+			r.Quote, r.Source = "", ""
+		}
+		return r
+	}
+
+	if words := contentWords(req.Name); len(words) > 0 {
+		phrase := strings.Join(strings.Fields(lower(req.Name)), " ")
+		for _, l := range d.Lines {
+			if containsWord(lower(l.Text), phrase) {
+				r.Verdict = Found
+				use(l)
+				return r
+			}
+		}
+	}
+	if l, s := d.closest(vec); s >= suggestAt {
+		r.Verdict, r.Note = Possible, "Similar in meaning. Check this line"
+		use(l)
+	}
+	return r
+}
+
+func containsWord(text, w string) bool {
+	for at := 0; ; {
+		i := strings.Index(text[at:], w)
+		if i < 0 {
+			return false
+		}
+		i += at
+		at = i + len(w)
+		b, a := []rune(text[:i]), []rune(text[at:])
+		if (len(b) == 0 || !wordRune(b[len(b)-1])) && (len(a) == 0 || !wordRune(a[0])) {
+			return true
+		}
+	}
+}
+
+// score is the share of requirements met, by weight. "Possible" counts half.
+func score(rs []Result) int {
+	var got, all float64
+	for _, r := range rs {
+		all += r.Weight
+		switch r.Verdict {
+		case Found:
+			got += r.Weight
+		case Possible:
+			got += r.Weight / 2
+		}
+	}
+	if all == 0 {
+		return 0
+	}
+	return int(math.Round(got / all * 100))
+}
+
+type Hit struct {
+	ID     string   `json:"id"`
+	Score  float64  `json:"score"`
+	Has    []string `json:"has"`
+	Lacks  []string `json:"lacks"`
+	Years  float64  `json:"years"`
+	Quotes []Line   `json:"quotes"`
+}
+
+// search ranks by the skills and words a question names, then by closeness in meaning.
+func search(docs []*Document, q string, vec []float32, limit int) []Hit {
+	named, words := skillsIn(q), contentWords(q)
+	hits, near := []Hit{}, map[string]float64{}
+	for _, d := range docs {
+		_, near[d.ID] = d.closest(vec)
+		near[""] = max(near[""], near[d.ID])
+	}
+	for _, d := range docs {
+		h := Hit{ID: d.ID, Has: []string{}, Lacks: []string{}, Years: d.Years, Quotes: []Line{}}
+		seen := map[string]bool{}
+		quote := func(l Line) {
+			if !seen[l.Text] && len(h.Quotes) < 3 {
+				seen[l.Text] = true
+				h.Quotes = append(h.Quotes, Line{clip(l.Text, 240), l.Source})
+			}
+		}
+		for _, s := range named {
+			if l, ok := d.lineWith(s); ok {
+				h.Has = append(h.Has, s)
+				quote(l)
+			} else {
+				h.Lacks = append(h.Lacks, s)
+			}
+		}
+		if m := needsYears.FindStringSubmatch(q); m != nil {
+			need, _ := strconv.ParseFloat(m[1], 64)
+			if d.Years >= need {
+				h.Has = append(h.Has, m[0])
+			} else {
+				h.Lacks = append(h.Lacks, m[0])
+			}
+		}
+		line, sim := d.closest(vec)
+		var hitWords float64
+		for _, w := range words {
+			for _, l := range d.Lines {
+				if containsWord(lower(l.Text), w) {
+					hitWords++
+					quote(l)
+					break
+				}
+			}
+		}
+		if len(words) > 0 {
+			hitWords /= float64(len(words))
+		}
+		if len(h.Has) == 0 && hitWords == 0 && (sim < max(searchAt, near[""]-0.05) || slices.ContainsFunc(named, func(s string) bool { return !broad[s] })) {
+			continue
+		}
+		if sim >= searchAt {
+			quote(line)
+		}
+		if n := len(h.Has) + len(h.Lacks); n > 0 {
+			h.Score = 2 * float64(len(h.Has)) / float64(n)
+		}
+		h.Score = math.Round((h.Score+hitWords+sim)*1000) / 1000
+		hits = append(hits, h)
+	}
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Score > hits[j].Score })
+	return hits[:min(limit, len(hits))]
+}

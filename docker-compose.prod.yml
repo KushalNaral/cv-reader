@@ -1,0 +1,27 @@
+# No port is published: only the containers on this network can reach it, and only with the token.
+services:
+  yenya_cv_reader:
+    build: .
+    image: yenya_cv_reader
+    container_name: yenya_cv_reader
+    restart: unless-stopped
+    environment:
+      CV_READER_TOKEN: ${CV_READER_TOKEN:?set it in .env, the same as in the API}
+    volumes:
+      - cvs:/data
+    # CVs come from strangers, so whatever opens them can do as little as possible.
+    read_only: true
+    tmpfs: [/tmp:size=128m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
+    mem_limit: 500m
+    cpus: 1.0
+    networks: [yenya_website_network]
+
+volumes:
+  cvs:
+
+networks:
+  yenya_website_network:
+    external: true

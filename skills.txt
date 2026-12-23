@@ -1,0 +1,118 @@
+# One skill per line. "Name > what it proves: other spellings". The name itself always counts.
+# ~ marks broad work people describe in many ways: if it isn't named, the model may suggest a line.
+# A spelling starting with = must have the same capitals (Excel the program, not "excel at").
+JavaScript: java script, js, es6, ecmascript
+TypeScript > JavaScript: type script
+React > JavaScript: reactjs, react.js, react js
+React Native > React, Mobile development: react-native
+Next.js > React: nextjs, next js
+Vue > JavaScript: vuejs, vue.js, vue js
+Nuxt > Vue: nuxtjs, nuxt.js
+Angular > JavaScript: angularjs, angular.js
+Node.js > JavaScript: nodejs, node js, =Node
+Express > Node.js: =Express, expressjs, express.js
+NestJS > Node.js: nest.js
+jQuery > JavaScript: j query
+HTML: html5
+CSS: css3
+Sass > CSS: scss
+Tailwind > CSS: tailwindcss, tailwind css
+Bootstrap > CSS: =Bootstrap
+PHP: php7, php8
+Laravel > PHP
+Symfony > PHP
+CodeIgniter > PHP: code igniter
+WordPress > PHP: word press
+Python: python3
+Django > Python: django rest framework
+Flask > Python: =Flask
+FastAPI > Python: fast api
+Java: core java, java ee, j2ee, java 8, java 11, java 17
+Spring > Java: spring boot, springboot, spring mvc, =Spring
+Hibernate > Java: =Hibernate
+Kotlin
+C#: c sharp, csharp
+.NET > C#: dotnet, asp.net, .net core, dot net
+C++: cpp
+Golang: go lang, go language
+Ruby
+Ruby on Rails > Ruby: rails, ror
+Rust: =Rust
+Flutter > Dart, Mobile development
+Dart: =Dart
+Swift: =Swift, swiftui
+Android > Mobile development: android studio, android sdk
+iOS > Mobile development: =IOS, xcode
+~Mobile development: mobile app development, mobile application development, mobile apps, mobile applications
+Firebase: firestore
+Bloc: =BLoC, =Bloc, flutter_bloc, bloc pattern
+Riverpod
+GetX
+SQL: structured query language
+MySQL > SQL: my sql, mariadb
+PostgreSQL > SQL: postgres, postgre sql
+SQL Server > SQL: mssql, ms sql, t-sql
+Oracle Database > SQL: oracle db, pl/sql
+SQLite > SQL
+NoSQL: no sql
+MongoDB > NoSQL: mongo, mongo db
+Redis
+Elasticsearch: elastic search
+GraphQL: graph ql
+REST API: rest apis, restful, restful api, restful apis, rest services, =REST
+~Microservices: micro services, microservice
+Git: github, gitlab, bitbucket
+Docker: docker compose, docker-compose
+Kubernetes: k8s
+CI/CD: ci cd, cicd, continuous integration, jenkins, github actions, gitlab ci
+AWS: amazon web services, ec2
+Azure: microsoft azure
+Google Cloud: gcp
+Linux: ubuntu, centos, debian
+Nginx
+Terraform
+~Machine learning: deep learning, tensorflow, pytorch, scikit-learn
+~Data analysis: data analytics, data analyst
+Power BI: powerbi
+Tableau
+Pandas > Python
+~Software testing: manual testing, qa testing, test cases, test case, quality assurance, software tester, functional testing, regression testing
+~Test automation > Software testing: automation testing, automated testing, automated tests
+Selenium > Test automation
+Cypress > Test automation: =Cypress
+Playwright > Test automation
+Appium > Test automation
+JMeter > Performance testing
+~Performance testing: load testing
+~API testing > Software testing
+Postman > API testing: =Postman
+ISTQB > Software testing
+Unit testing: unit tests, junit, phpunit, pytest, jest
+Jira
+~Agile: scrum, kanban
+Figma > UI/UX design
+Adobe XD > UI/UX design: =XD
+~UI/UX design: ui/ux, ui ux, ux/ui, ui design, ux design, user interface design, user experience design
+Photoshop > Graphic design: adobe photoshop
+Illustrator > Graphic design: =Illustrator, adobe illustrator
+~Graphic design: graphic designer, graphics design
+~Business analysis: business analyst, requirement gathering, requirements gathering, gathered requirements, requirement analysis, requirements analysis, requirement elicitation
+~User stories > Business analysis: user story
+BRD > Business analysis: business requirement document, business requirements document, software requirement specification, =SRS, =FRD
+UML: use case diagram, use case diagrams, bpmn
+~Wireframing: wireframe, wireframes
+~Project management: project manager, project coordinator
+Microsoft Excel: =Excel, ms excel, ms-excel
+Microsoft Office: ms office, ms-office, office package
+Tally: =Tally, tally erp, tally prime
+~Accounting: accountant, bookkeeping, book keeping
+~Payroll
+~Taxation: =VAT, =TDS, income tax
+~Recruitment: recruiting, recruiter, talent acquisition, hiring process
+~Human resources: human resource, =HR, hr management
+~Sales: business development, account executive, sales executive
+CRM: hubspot, salesforce, zoho
+~Digital marketing: social media marketing, google ads, facebook ads
+SEO: search engine optimization, search engine optimisation
+~Content writing: copywriting, content writer
+~Customer service: customer support, customer care

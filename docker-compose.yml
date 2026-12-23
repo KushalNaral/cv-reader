@@ -1,0 +1,17 @@
+# To try it or develop. Only this computer can reach it, at http://127.0.0.1:8080.
+services:
+  cv-reader:
+    build: .
+    image: cv-reader
+    environment:
+      CV_READER_TOKEN: ${CV_READER_TOKEN:?a secret of 32 characters or more}
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    volumes: [cvs:/data]
+    read_only: true
+    tmpfs: ["/tmp:size=128m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 500m
+
+volumes:
+  cvs:
